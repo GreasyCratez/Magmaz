@@ -1,0 +1,19 @@
+{
+  "name": "Magmaz",
+  "manufacturer": "GreasyCratez",
+  "version": "0.1.0",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "instrument",
+  "uid": "Mgmz",
+  "numInputs": 0,
+  "numOutputs": 2,
+  "category": "Synth",
+  "supportsMPE": true,
+  "file32": "VST/magmaz-arm32.so",
+  "file64": "VST/magmaz-arm64.so",
+  "description": "Five-voice polysynth whose voices take turns. Each note goes to the next voice (forward, backward or random), and every voice is its own synth with its own random life: detune, tape wow, flutter, pitch dips, ash, scattered envelopes, stereo place and wavefolding, set together or voice by voice on a 5 x 8 grid. Unison modes, looping envelopes, five LFOs, phase bending, a ringing filter, drive, plate reverb and MPE.",
+  "author": "GreasyCratez",
+  "url": "https://greasy.wtf/cratez",
+  "license": "MIT"
+}

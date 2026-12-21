@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "magmaz",
+  "kind": "instrument",
+  "style": "polysynth",
+  "family": "Synth",
+  "tags": [
+    "polyphonic",
+    "analog",
+    "pads",
+    "random",
+    "texture",
+    "ambient",
+    "experimental"
+  ],
+  "clap": [
+    "instrument",
+    "synthesizer",
+    "stereo"
+  ],
+  "vst3": "Instrument|Synth"
+}
