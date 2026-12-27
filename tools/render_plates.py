@@ -28,7 +28,7 @@ import panel_geom as G  # noqa: E402
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 DRAFT = "--draft" in ARGS
 PAGE_ARG = ARGS[ARGS.index("--page") + 1] if "--page" in ARGS else "ALL"
-TARGETS = G.PAGES if PAGE_ARG == "ALL" else [PAGE_ARG]
+TARGETS = G.PAGES if PAGE_ARG == "ALL" else PAGE_ARG.split(",")
 OUT = TOOLS / "chassis"
 T = math.radians(G.TILT)
 ST, CT = math.sin(T), math.cos(T)
@@ -260,8 +260,8 @@ def render_one(page):
                   (x0 - w, y0 - w, x0, y1 + w), (x1, y0 - w, x1 + w, y1 + w)):
             slab("Rim", *a, Z + 0.045, 0.06, rim, 0.014, 3)
 
-    def lamp_window():
-        x0, y0, x1, y1 = G.LAMP_GLASS
+    def lamp_window(glass_box):
+        x0, y0, x1, y1 = glass_box
         slab("Window well", x0 - 3, y0 - 3, x1 + 3, y1 + 3, Z + 0.004, 0.02, slot, 0)
         slab("Window glass", x0, y0, x1, y1, Z + 0.016, 0.02, lens, 0)
         w = 9
@@ -302,7 +302,9 @@ def render_one(page):
         knob(*p["knob"])
         window(p["window"])
     if page == "LAVA":
-        lamp_window()
+        lamp_window(G.LAMP_GLASS)
+    if page == "SEQ":
+        lamp_window(G.SEQ_GLASS)
     screw(50, G.HEADER_Y)
     screw(G.W - 50, G.HEADER_Y)
 

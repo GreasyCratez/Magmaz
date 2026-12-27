@@ -49,6 +49,9 @@ def main():
     shutil.rmtree(PROJ / "skins", ignore_errors=True)
     step("native build (parameter list)", build + ["--target", "native"])
 
+    # Saved projects: every state, program and knob of 0.1.0 must still read the same, with the sequencer Off
+    step("projects of 0.1.0 open unchanged", [sys.executable, PROJ / "tests" / "compat.py"])
+
     # 2. Generate skins/ (TUI.json, Q-Links.json, live PNGs) and offline previews
     step("skin (live parts on 3D plates)", [
         sys.executable, HERE / "make_skin.py",

@@ -2,7 +2,7 @@
 
     python tools/make_skin.py build/params.json skins --preview docs/skin-preview
 
-The ten pages are 3D plates baked once with Blender (tools/panel_paint.py, then tools/render_plates.py ->
+The thirteen pages are 3D plates baked once with Blender (tools/panel_paint.py, then tools/render_plates.py ->
 tools/chassis/, checked in). This script needs only Pillow + NumPy and writes skins/ (TUI.json, Q-Links.json,
 PNGs) and docs/skin-preview/*.png:
 
@@ -14,7 +14,9 @@ PNGs) and docs/skin-preview/*.png:
              animated rising embers, five active voice lamps (V1..V5 On), five live waveform glyphs (V1..V5 Wave),
              and the live Voice Mode name + glyph
 
-Six function keys across ten pages (the SDK adds the MPE page as LAVA's sub-tab 1); every page in strict vertical
+  PATTERN    SEQ's glass: every step's pitch, strength, time and gate, and the step that plays (Seq Step)
+
+Six function keys across thirteen pages (the SDK adds the MPE page as LAVA's sub-tab 1); every page in strict vertical
 Q-Link columns (top knob = top control). All coordinates come from tools/panel_geom.py.
 """
 import argparse
@@ -131,13 +133,13 @@ def film(file, frames, animated=False):
     return Obj(pairs)
 
 
-def picture(name, file, frames, i, x, y):
-    """A film strip driven by parameter i (non-interactive)."""
+def picture(name, file, frames, i, x, y, show=None):
+    """A film strip driven by parameter i (non-interactive); show = its value in the offline preview."""
     im = assets[file]
     w, h = im.width, im.height // frames
     kids.append(entry(name, "Image", film(file, frames), rect(x, y, w, h),
                       "No", "Show", "Always", remap=[("Data", handle(i))]))
-    fg.alpha_composite(frame_of(file, frames, norm(i)), (int(x), int(y)))
+    fg.alpha_composite(frame_of(file, frames, norm(i) if show is None else show), (int(x), int(y)))
 
 
 def loop(name, file, frames, x, y, tick=7):
@@ -286,14 +288,43 @@ def caldera_window():
             gx0 + G.MODE_ICO[0], gy0 + G.MODE_ICO[1])
 
 
+# The pattern the offline preview of SEQ shows (0..1 per step): pitch, strength, time, gate; step 5 plays.
+DEMO = ((0.5, 0.65, 0.75, 0.56, 0.81, 0.75, 0.65, 0.29), (1, 0.6, 0.85, 0.5, 0.93, 0.6, 0.8, 0.66),
+        (0.7, 0.3, 0.5, 0.2, 0.75, 0.4, 0.6, 0.5), (0, 0, 1 / 3.0, 0, 0, 2 / 3.0, 0, 1))
+
+
+def pattern_window():
+    """SEQ: the three rows as bars, the gate glyphs and the running light, all live."""
+    gx, gy = G.SEQ_GLASS[:2]
+    bg.alpha_composite(art.seq_field(), (gx, gy))
+    inset = (G.SEQ_STEP - G.SEQ_BAR_W) // 2
+    rows = (("Pitch", "seq_pitch.png", art.seq_pitch_strip, 25, G.SEQ_PITCH[0]),
+            ("Strength", "seq_strength.png", art.seq_strength_strip, 16, G.SEQ_STR[0]),
+            ("Time", "seq_time.png", art.seq_time_strip, 17, G.SEQ_TIME[0]),
+            ("Gate", "seq_gate.png", lambda: art.icons("gate", 28, PHOSPHOR), 4, G.SEQ_GATE_Y))
+    for s in range(8):
+        x = gx + G.SEQ_STEP * s
+        for k, (row, file, make, frames, y) in enumerate(rows):
+            picture("S%d %s bar" % (s + 1, row), asset(file, make), frames, PMAP["S%d %s" % (s + 1, row)]["index"],
+                    x + (2 if row == "Gate" else inset), gy + y, DEMO[k][s])
+        lamp = asset("seq_lamp_%d.png" % (s + 1), lambda n=s + 1: art.step_lamp_strip(n, (28, 14)))
+        picture("S%d lamp" % (s + 1), lamp, 9, PMAP["Seq Step"]["index"], x + 2, gy + G.SEQ_LAMP_Y, 5 / 8.0)
+
+
 def page(name):
     begin(name)
     if name == "LAVA":
         caldera_window()
+    if name == "SEQ":
+        pattern_window()
     groups, boxes = [], []
     for caption, (fx0, fy0, fx1, fy1), col in G.columns(name, PMAP):
         for par, q in col:
             cell(par, q)
+        if caption.startswith("STEP "):
+            n = int(caption[5:])
+            lamp = asset("step_lamp_%d.png" % n, lambda k=n: art.step_lamp_strip(k, G.STEP_LAMP))
+            picture("step %d lamp" % n, lamp, 9, PMAP["Seq Step"]["index"], *G.step_lamp(fx0, fx1), 3 / 8.0)
         groups.append([par["index"] for par, _ in col])
         boxes.append(rect(fx0 + 3, G.ROW0 - 3, fx1 - fx0 - 6, G.PITCH * (len(col) - 1) + G.CELL_H + 6))
     finish(name, groups, boxes)
@@ -322,8 +353,10 @@ for a in range(len(touch)):
 
 # Every sound parameter (before V1 Meter) must be placed on a page!
 sound_end = PMAP["V1 Meter"]["index"]
+seq_first = PMAP["Seq Run"]["index"]
+controls = P[:sound_end] + P[seq_first:PMAP["Seq Step"]["index"]]
 placed = {n for _, n, *_ in touch}
-missing = [p["name"] for p in P[:sound_end] if p["name"] not in placed]
+missing = [p["name"] for p in controls if p["name"] not in placed]
 assert not missing, "not on any page: %s" % missing
 assert len(tabs) == len(G.TABS)
 
@@ -337,7 +370,7 @@ print("skin: %d images, film strips and pictures unpack to %.1f MB (pages %.1f M
 
 # Replacement strings for choice and bool parameters
 strings = [obj(("key", handle(p["index"])), ("value", p["choices"]))
-           for p in P[:sound_end] if p["choices"]]
+           for p in controls if p["choices"]]
 info = obj(("version", 1), ("type", "CompleteDescription"))
 tui = obj(
     ("version", 1),

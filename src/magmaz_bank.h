@@ -7,6 +7,7 @@
 
 #include "magmaz_params.h"
 
+#include <cstring>
 #include <vector>
 
 namespace mg {
@@ -132,6 +133,19 @@ inline const std::vector<ProgDef>& bank()
             {p_rev_mix,44},{p_rev_amt,66},{p_level,77} } },
         { "Init Voice", {
             {p_haze,0},{p_magma,0},{p_dusk,0},{p_cutoff,100},{p_reso,0},{p_f_track,0},{p_ae_a,0},{p_ae_s,100},{p_ae_r,10},{p_m_cut,0},{p_rev_mix,0},{p_vel_cut,0},{p_t_cut,0},{p_level,62} } },
+        // --- with the sequencer (0.2.0): hold a key. New programs only ever go at the end: projects know them by number. ---
+        { "Eight Vents", {
+            MG_WAVES5(SAW,SQ,SHARK,SAW,TRI),{p_haze,14},{p_dusk,85},{p_cutoff,50},{p_reso,34},{p_m_cut,40},{p_me_d,46},{p_ae_a,0},{p_ae_d,56},{p_ae_s,18},{p_ae_r,50},
+            {p_scree,12},{p_rev_mix,32},{p_rev_amt,60},{p_level,83} } },
+        { "Crater Walk", {
+            MG_WAVES5(SQ,SAW,SQ,SAW,SQ),MG_OCTS5(-1,-1,-1,-1,-1),{p_haze,8},{p_magma,8},{p_dusk,25},{p_cutoff,40},{p_reso,40},{p_m_cut,46},{p_me_d,42},{p_ae_a,0},{p_ae_d,50},
+            {p_ae_s,40},{p_ae_r,26},{p_sub_level,42},{p_drv_mix,30},{p_drv_amt,34},{p_rev_mix,8},{p_level,78} } },
+        { "Uneven Ground", {
+            MG_WAVES5(SINE,TRI,SINE,SHARK,SINE),MG_OCTS5(0,1,0,0,1),{p_haze,20},{p_ember,22},{p_dusk,95},{p_cutoff,66},{p_reso,20},{p_m_cut,24},{p_ae_a,0},{p_ae_d,60},{p_ae_s,0},
+            {p_ae_r,62},{p_ruins,14},{p_rev_mix,46},{p_rev_amt,76},{p_level,82} } },
+        { "Falling Tide", {
+            MG_WAVES5(SHARK,TRI,SAW,TRI,SHARK),{p_magma,34},{p_haze,26},{p_dusk,90},{p_cutoff,56},{p_reso,22},{p_m_cut,18},{p_me_a,30},{p_ae_a,34},{p_ae_s,80},{p_ae_r,66},
+            {p_rev_mix,54},{p_rev_amt,82},{p_level,92} } },
     };
     return k;
 }
@@ -144,6 +158,37 @@ inline void programValues(int i, float* v)
     if (i < 0 || i >= numPrograms()) return;
     for (const Over& o : bank()[(size_t)i].over)
         if (o.index >= 0 && o.index < kParams) v[o.index] = o.value;
+}
+
+// The sequencer of a program. Every program that does not name one has it Off, the 32 of 0.1.0 above all.
+struct SeqDefn { const char* name; std::vector<Over> over; signed char pitch[kSteps], str[kSteps], time[kSteps], gate[kSteps]; };
+inline const std::vector<SeqDefn>& seqBank()
+{
+    enum { P = 0, L, R, S };                                                   // Play, sLide, Rest, Skip
+    static const std::vector<SeqDefn> k = {
+        { "Eight Vents", { {s_run,1},{s_rate,9},{s_gate,55},{s_scut,40},{s_sdec,20} },
+          { 0, 7, 12, 3, 15, 12, 7, 10 }, { 100, 62, 84, 55, 92, 60, 78, 66 }, { 50,50,50,50,50,50,50,50 }, { P,P,P,P,P,P,P,P } },
+        { "Crater Walk", { {s_run,1},{s_rate,9},{s_gate,60},{s_scut,55},{s_swing,18} },
+          { 0, 0, 12, 0, 3, 5, 0, 10 }, { 100, 58, 88, 52, 100, 74, 60, 86 }, { 50,50,50,50,50,50,50,50 }, { P,P,P,R,P,L,P,P } },
+        { "Uneven Ground", { {s_run,1},{s_rate,6},{s_gate,50},{s_scut,30},{s_sdec,45},{s_len,7} },
+          { 0, 12, 7, 14, 5, 10, 3, 0 }, { 100, 64, 80, 56, 94, 60, 74, 70 }, { 68, 32, 50, 24, 74, 38, 58, 50 }, { P,P,P,P,P,P,P,P } },
+        { "Falling Tide", { {s_run,2},{s_rate,3},{s_gate,95},{s_order,2},{s_scut,25} },
+          { 12, 10, 7, 5, 3, 0, -5, 0 }, { 80, 70, 88, 64, 78, 70, 100, 60 }, { 50, 62, 50, 40, 50, 64, 50, 50 }, { P,L,P,P,L,P,P,S } },
+    };
+    return k;
+}
+inline void seqValues(int program, float* v)
+{
+    seqDefaults(v);
+    if (program < 0 || program >= numPrograms()) return;
+    for (const SeqDefn& d : seqBank()) {
+        if (std::strcmp(d.name, programName(program)) != 0) continue;
+        for (const Over& o : d.over) if (o.index >= 0 && o.index < kSeqParams) v[o.index] = o.value;
+        for (int i = 0; i < kSteps; ++i) {
+            v[stepParam(i, 0)] = (float)d.pitch[i]; v[stepParam(i, 1)] = (float)d.str[i];
+            v[stepParam(i, 2)] = (float)d.time[i];  v[stepParam(i, 3)] = (float)d.gate[i];
+        }
+    }
 }
 
 } // namespace mg

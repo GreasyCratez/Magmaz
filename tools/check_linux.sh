@@ -25,12 +25,15 @@ cp -r src tests "$SDK/framework" "$T/"
 FLAGS=(-std=c++17 -O1 -g1 -fsanitize=address,undefined -fno-omit-frame-pointer -isystem "$T/framework" -I"$T/src")
 g++ "${FLAGS[@]}" -Wall -Wextra -Wshadow -Werror "$T/tests/dsp_test.cpp" -o "$T/dsp_asan" & A=$!
 g++ "${FLAGS[@]}" "$T/tests/plugin_test.cpp" -o "$T/plugin_asan" & B=$!
+g++ "${FLAGS[@]}" "$T/tests/seq_test.cpp" -o "$T/seq_asan" & D=$!
 (cd "$SDK" && python3 tools/build.py "$PROJ" --target native "${ZIGARG[@]}" > "$T/so.log" 2>&1) & C=$!
-wait $A; wait $B
+wait $A; wait $B; wait $D
+"$T/seq_asan" > build/linux/asan-seq.log 2>&1 & E=$!
 "$T/plugin_asan" > build/linux/asan-plugin.log 2>&1 || { grep -hE "FAIL|ERROR|runtime error" build/linux/asan-plugin.log; exit 1; }
 # the groups are independent: run them side by side ("speed" means nothing under a sanitizer)
 pids=(); for g in voices sound chars safety programs; do "$T/dsp_asan" $g > build/linux/asan-$g.log 2>&1 & pids+=($!); done
 for p in "${pids[@]}"; do wait "$p" || { grep -hE "FAIL|ERROR|runtime error" build/linux/asan-*.log; exit 1; }; done
+wait $E || { grep -hE "FAIL|ERROR|runtime error" build/linux/asan-seq.log; exit 1; }
 echo "ok"
 
 echo "== arm32 imports that pass structs to libc (the DualBank fstat lesson)"

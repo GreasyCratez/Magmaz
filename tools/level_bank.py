@@ -3,6 +3,9 @@
 
     python tools/level_bank.py [target dB]     rewrites the {p_level, N} entry of each program in src/magmaz_bank.h
 
+It also rewrites the 32 programs of 0.1.0, whose values are fixed now (tests/compat.py fails if one moves): put those
+back with git afterwards. The programs with a sequence (0.2.0) were levelled by ear-length phrases instead.
+
 Run it after changing a program or the engine's gain staging, then rebuild.
 """
 import os

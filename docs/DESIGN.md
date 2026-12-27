@@ -32,7 +32,24 @@ The eight characters are Haze, Magma, Tremor, Ember, Ash, Scree, Dusk and Ruins.
 
 ## Left out
 
-External audio inputs, the preset rows, swing, one MIDI channel per voice (multi-mono), MIDI out.
+External audio inputs, the preset rows, one MIDI channel per voice (multi-mono), MIDI out.
+
+## The sequencer (0.2.0, 2026-12-26)
+
+Asked for by Obmoss: eight steps with a row each for pitch, strength and time, and a dial for how much strength and time
+count. Our own layout, names and code (`src/magmaz_seq.h`); the maker's manual could not be read, so no detail of the
+hardware he named is claimed.
+
+- **Old projects first.** The new parameters are 148 to 192, after the voice meters and the MPE settings. A state of 0.1.0
+  (148 parameters or fewer) and a program without a sequence put them on their defaults before they load (`before()`).
+  Compared with 0.1.0 rebuilt from its tag: 168 phrases (32 programs, 40 states, 12 knobs automated, MPC stopped and
+  playing) are identical to the sample.
+- With it Off no audio block is split and no engine value is touched.
+- Strength is squared into a gain of its own, not sent as velocity: Vel Level at 50 would have left the weakest step at -6 dB.
+- Time Fit gives each step its share of the time that is *left* in the loop, so a knob turned under way still ends on the beat.
+- Shuffle plays every step once a trip. A free random order would have made a fitted loop's length change.
+- Reset (rotation back to voice 1 with all keys up) counts the player's keys, not the steps' gates.
+- The pages went behind MOD so that no page of 0.1.0 moved.
 
 ## Lessons kept
 

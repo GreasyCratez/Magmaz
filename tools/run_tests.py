@@ -7,7 +7,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 SDK = os.path.abspath(os.environ.get("MPC_SDK") or os.path.join(PROJ, "..", ".."))
-TESTS = ["dsp_test", "plugin_test"]
+TESTS = ["dsp_test", "plugin_test", "seq_test"]
 GROUPS = ["voices", "sound", "chars", "safety", "programs"]   # independent: run side by side; "speed" runs alone
 
 
@@ -28,13 +28,13 @@ def main():
     exes, comp = {}, []
     for name in TESTS:
         exes[name] = os.path.join(PROJ, "build", name + (".exe" if os.name == "nt" else ""))
-        warn = [] if name == "plugin_test" else ["-Wall", "-Wextra", "-Wshadow", "-Werror"]
+        warn = ["-Wno-macro-redefined"] if name != "dsp_test" else ["-Wall", "-Wextra", "-Wshadow", "-Werror"]
         comp.append(subprocess.Popen(cxx + ["-std=c++17", "-O2"] + warn +
                                      ["-I" + os.path.join(PROJ, "src"), "-isystem", os.path.join(SDK, "framework"),
                                       os.path.join(PROJ, "tests", name + ".cpp"), "-o", exes[name]]))
     if any([c.wait() for c in comp]):
         sys.exit("The tests do not compile.")
-    cmds = [[exes["dsp_test"], g] for g in GROUPS] + [[exes["plugin_test"]]]
+    cmds = [[exes["dsp_test"], g] for g in GROUPS] + [[exes["plugin_test"]], [exes["seq_test"]]]
     jobs = [subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for c in cmds]
     bad = 0
     for j in jobs:

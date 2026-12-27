@@ -1,4 +1,4 @@
-"""panel_geom.py - where everything sits on Magmaz's ten pages, in final screen pixels (1280 x 628).
+"""panel_geom.py - where everything sits on Magmaz's thirteen pages, in final screen pixels (1280 x 628).
 
 The print painter (panel_paint.py), the Blender bake (render_plates.py), the artwork (art.py) and the skin
 (make_skin.py) all read this one file, so the art, the hardware and the touch areas cannot drift apart.
@@ -34,7 +34,8 @@ TAB_H = 26                          # column header tab height
 ROW0, PITCH, CELL_H = 98, 129, 124
 WIN_H = 42                          # read-out glass height
 
-# Ten pages across six function keys (the MPC key bar never pages).
+# Thirteen pages across six function keys (the MPC key bar never pages). The sequencer (0.2.0) sits behind MOD: every
+# page of 0.1.0 kept its key and its place.
 # The SDK adds the MPE settings page automatically as sub-tab 1 under LAVA (fnKey 0, sub 1).
 TABS = [
     ("LAVA",     0, 0),
@@ -42,6 +43,9 @@ TABS = [
     ("SOURCE",   1, 1),
     ("ENV",      2, 0),
     ("MOD",      3, 0),
+    ("SEQ",       3, 1),
+    ("STEPS 1-4", 3, 2),
+    ("STEPS 5-8", 3, 3),
     ("FX",       4, 0),
     ("PLAY",     4, 1),
     ("GRID 1-2", 5, 0),
@@ -51,7 +55,7 @@ TABS = [
 PAGES = [t[0] for t in TABS]
 
 # Page layouts: page name -> list of (column caption, [exact parameter names from build/params.json]).
-# Vertical Q-Link columns of four, knobs before switches. All 131 sound parameters are placed once.
+# Vertical Q-Link columns of four, knobs before switches. All 131 sound and 44 sequencer parameters are placed once.
 LAYOUT = {
     "LAVA": [
         ("PITCH LIFE", ["Haze", "Magma", "Tremor", "Ember"]),
@@ -81,6 +85,23 @@ LAYOUT = {
         ("LFO SYNC",  ["Env LFO", "LFO Clock", "LFO Retrig"]),
         ("ENV DEPTH", ["Env Cutoff", "Env Phase", "Env Ruins", "Env Dusk"]),
         ("LFO DEPTH", ["LFO Cutoff", "LFO Phase", "LFO Ruins", "LFO Dusk"]),
+    ],
+    "SEQ": [
+        ("RUN",       ["Seq Run", "Seq Rate", "Seq Steps", "Seq Order"]),
+        ("INFLUENCE", ["Str Amount", "Str Cutoff", "Str Decay", "Time Amount"]),
+        ("FEEL",      ["Seq Gate", "Seq Swing", "Time Fit", "Seq Voices"]),
+    ],
+    "STEPS 1-4": [
+        ("STEP 1", ["S1 Pitch", "S1 Strength", "S1 Time", "S1 Gate"]),
+        ("STEP 2", ["S2 Pitch", "S2 Strength", "S2 Time", "S2 Gate"]),
+        ("STEP 3", ["S3 Pitch", "S3 Strength", "S3 Time", "S3 Gate"]),
+        ("STEP 4", ["S4 Pitch", "S4 Strength", "S4 Time", "S4 Gate"]),
+    ],
+    "STEPS 5-8": [
+        ("STEP 5", ["S5 Pitch", "S5 Strength", "S5 Time", "S5 Gate"]),
+        ("STEP 6", ["S6 Pitch", "S6 Strength", "S6 Time", "S6 Gate"]),
+        ("STEP 7", ["S7 Pitch", "S7 Strength", "S7 Time", "S7 Gate"]),
+        ("STEP 8", ["S8 Pitch", "S8 Strength", "S8 Time", "S8 Gate"]),
     ],
     "FX": [
         ("DRIVE",     ["Drive", "Drive Mix", "FX Color"]),
@@ -116,6 +137,9 @@ SUBTITLE = {
     "SOURCE":   "voice 5, sub oscillator, noise, phase bend and filter",
     "ENV":      "amp and mod envelopes with looping and tempo clock",
     "MOD":      "five per-voice LFOs and modulation depths",
+    "SEQ":       "hold a key: eight steps through the five voices",
+    "STEPS 1-4": "pitch, strength, time and gate of steps 1 to 4",
+    "STEPS 5-8": "pitch, strength, time and gate of steps 5 to 8",
     "FX":       "scooped stereo drive, eight-line plate and LFO routing",
     "PLAY":     "rotation, glide, touch expression and velocity",
     "GRID 1-2": "per-voice character trims for voices 1 and 2",
@@ -168,6 +192,17 @@ NOTES = {
 
 # Short panel labels (dropping column words so names never crowd their cell).
 SHORT_NAMES = {
+    "Seq Run": "RUN",
+    "Seq Rate": "RATE",
+    "Seq Steps": "STEPS",
+    "Seq Order": "ORDER",
+    "Seq Gate": "GATE",
+    "Seq Swing": "SWING",
+    "Seq Voices": "VOICES",
+    "Str Amount": "STRENGTH",
+    "Str Cutoff": "STR > CUTOFF",
+    "Str Decay": "STR > DECAY",
+    "Time Amount": "TIME",
     "Voice Mode": "MODE",
     "Reso": "RESONANCE",
     "Noise Color": "NOISE TONE",
@@ -231,7 +266,22 @@ ICONS = {
     "Sub Wave": "subwave",
     "Filter": "filter",
     "LFO Shape": "lfo",
+    **{"S%d Gate" % n: "gate" for n in range(1, 9)},
 }
+
+# ---- SEQ's right side: the pattern behind glass, its three rows drawn step by step -------------------------
+SEQ_FRAME = (944, COL_TOP, 1236, COL_BOT)
+SEQ_GLASS = (962, 104, 1218, 602)           # 256 x 498: eight steps of 32 px
+SEQ_STEP = 32
+SEQ_CAPTIONS = (("PITCH", 18), ("STRENGTH", 166), ("TIME", 314))
+SEQ_PITCH, SEQ_STR, SEQ_TIME = (32, 114), (180, 114), (328, 80)      # (y, height) of each row
+SEQ_GATE_Y, SEQ_LAMP_Y, SEQ_NUM_Y = 416, 450, 478
+SEQ_BAR_W = 26
+STEP_LAMP = (44, 14)                        # the lamp beside a STEPS column's header tab
+
+
+def step_lamp(col_x0, col_x1):
+    return (col_x1 - 14 - STEP_LAMP[0], COL_TOP + 8)
 
 # ---- LAVA's left side: the Caldera volcanic chamber viewport ------------------------------------------------
 LAMP_FRAME = (44, COL_TOP, 462, COL_BOT)    # outer printed frame ("CALDERA")
@@ -289,6 +339,8 @@ def short(name):
     if len(name) > 3 and name[0] == "V" and name[1] in "12345" and name[2] == " ":
         tail = name[3:]
         return "ACTIVE" if tail == "On" else tail.upper()
+    if len(name) > 3 and name[0] == "S" and name[1] in "12345678" and name[2] == " ":
+        return name[3:].upper()
     return name.upper()
 
 

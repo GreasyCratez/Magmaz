@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: MIT
 //
 // ORDER IS IDENTITY. Once Magmaz is released, never insert, remove or reorder a line: append at the end.
-// (The MPE parameters are appended after these by enableMpe().)
+// The five voice meters and the MPE parameters (enableMpe()) come after MAGMAZ_PARAMS, and the sequencer's own table
+// (MAGMAZ_SEQ_PARAMS, 0.2.0) after those: a new parameter goes at the very end, never into MAGMAZ_PARAMS.
 // Parameter 0 is Level (the MPC nudges parameter 0 on every load, so it is only a volume).
 // Parameters 0..31 also answer to fixed MIDI CCs (mpc_cc_map.h), so the most played ones come first.
 //
@@ -200,6 +201,61 @@ inline const ParamDef& paramDef(int i)
 }
 
 inline void defaults(float* v) { for (int i = 0; i < kParams; ++i) v[i] = paramDef(i).def; }
+
+// ---- THE SEQUENCER (0.2.0) -------------------------------------------------------------------------------------
+// A table of its own, because it comes AFTER everything 0.1.0 had: 131 sound parameters, five voice meters, twelve MPE
+// settings (indices 0..147). Putting these lines in the table above would move the meters and the MPE settings in
+// people's saved projects. The defaults are silent: Seq Run is Off. Later additions go after the Seq Step lamp.
+constexpr int kSteps = 8;
+constexpr int kFirstSeqParam = 148;       // checked when the plugin is made
+constexpr int kRates = 12;
+#define MG_RATES "1/1|1/2|1/4 D|1/4|1/8 D|1/4 T|1/8|1/16 D|1/8 T|1/16|1/16 T|1/32"
+#define MG_STEP(X, n) \
+    X(n##_pitch, "S" #n, " Pitch",    I, -24,  24,   0, "") \
+    X(n##_str,   "S" #n, " Strength", I,   0, 100, 100, "") \
+    X(n##_time,  "S" #n, " Time",     I,   0, 100,  50, "") \
+    X(n##_gate,  "S" #n, " Gate",     C,   0,   3,   0, "Play|Slide|Rest|Skip")
+#define MAGMAZ_SEQ_PARAMS(X) \
+    /* RUN: Keys plays while a key is held, Latch goes on until the key is pressed again */ \
+    X(run,       "Seq Run",    "", C,   0,   2,   0, "Off|Keys|Latch") \
+    X(rate,      "Seq Rate",   "", C,   0,  11,   6, MG_RATES) \
+    X(len,       "Seq Steps",  "", I,   1,   8,   8, "") \
+    X(order,     "Seq Order",  "", C,   0,   3,   0, "Forward|Backward|Pendulum|Shuffle") \
+    /* FEEL */ \
+    X(gate,      "Seq Gate",   "", I,   5, 100,  60, "") \
+    X(swing,     "Seq Swing",  "", I,   0, 100,   0, "") \
+    X(fit,       "Time Fit",   "", B,   0,   1,   1, "") \
+    X(voices,    "Seq Voices", "", C,   0,   1,   0, "Rotate|Restart") \
+    /* INFLUENCE: how much the Strength row and the Time row count */ \
+    X(samt,      "Str Amount", "", I,   0, 100, 100, "") \
+    X(scut,      "Str Cutoff", "", I,-100, 100,   0, "") \
+    X(sdec,      "Str Decay",  "", I,-100, 100,   0, "") \
+    X(tamt,      "Time Amount","", I,   0, 100, 100, "") \
+    MG_STEP(X, 1) MG_STEP(X, 2) MG_STEP(X, 3) MG_STEP(X, 4) MG_STEP(X, 5) MG_STEP(X, 6) MG_STEP(X, 7) MG_STEP(X, 8)
+
+enum SeqParamIndex {
+#define X(id, a, b, kind, mn, mx, def, ch) s_##id,
+    MAGMAZ_SEQ_PARAMS(X)
+#undef X
+    kSeqParams
+};
+inline int stepParam(int step, int row) { return s_1_pitch + step * 4 + row; }       // row: pitch, strength, time, gate
+
+inline const ParamDef& seqDef(int i)
+{
+    static const ParamDef k[] = {
+#define X(id, a, b, kind, mn, mx, def, ch) { "sq_" #id, a b, #kind[0], (float)(mn), (float)(mx), (float)(def), ch },
+        MAGMAZ_SEQ_PARAMS(X)
+#undef X
+    };
+    return k[i < 0 ? 0 : (i >= kSeqParams ? kSeqParams - 1 : i)];
+}
+inline void seqDefaults(float* v) { for (int i = 0; i < kSeqParams; ++i) v[i] = seqDef(i).def; }
+inline double rateBeats(int i)
+{
+    static const double k[kRates] = { 4.0, 2.0, 1.5, 1.0, 0.75, 2.0 / 3.0, 0.5, 0.375, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
+    return k[i < 0 ? 0 : (i >= kRates ? kRates - 1 : i)];
+}
 
 } // namespace mg
 

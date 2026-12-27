@@ -426,7 +426,97 @@ def icons(kind, size=38, colour=PHOSPHOR):
         for name in ("Forward", "Backward", "Random", "Staccato", "Legato", "Mono"):
             frames.append(_draw_glow_lines(size, size,
                           lambda d, W, H, c, n=name: _draw_mode_icon(n, d, W, H, c), colour))
+    elif kind == "gate":
+        for name in ("Play", "Slide", "Rest", "Skip"):
+            frames.append(_draw_glow_lines(size, size,
+                          lambda d, W, H, c, n=name: _draw_gate_icon(n, d, W, H, c), colour))
     return strip(frames)
+
+
+# ---- The sequencer: SEQ's pattern glass, the step lamps and the gate glyphs --------------------------------
+def seq_field():
+    """Inside SEQ's glass: the three rows' captions, the pitch and time centre lines, the step numbers."""
+    w, h = G.SEQ_GLASS[2] - G.SEQ_GLASS[0], G.SEQ_GLASS[3] - G.SEQ_GLASS[1]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    v = np.clip(1.0 - 1.0 * ((xx / w - 0.5) ** 2 + (yy / h - 0.5) ** 2), 0.2, 1.0)
+    im = Image.fromarray(np.clip(np.stack([13 * v, 7 * v, 6 * v], -1), 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    im.putalpha(Image.new("L", im.size, 238))
+    d = ImageDraw.Draw(im)
+    for (cap, y), (ry, rh) in zip(G.SEQ_CAPTIONS, (G.SEQ_PITCH, G.SEQ_STR, G.SEQ_TIME)):
+        text(im, (10, y), cap, 21, (186, 132, 100), "lm", track=1.8)
+        for s in range(8):
+            x = G.SEQ_STEP * s + (G.SEQ_STEP - G.SEQ_BAR_W) // 2
+            d.rounded_rectangle([x, ry, x + G.SEQ_BAR_W - 1, ry + rh - 1], radius=3, fill=(26, 13, 10, 255))
+        if cap != "STRENGTH":
+            for x in range(6, w - 6, 8):
+                d.line([x, ry + rh // 2, x + 3, ry + rh // 2], fill=(112, 58, 38, 210), width=1)
+    for s in range(8):
+        text(im, (G.SEQ_STEP * s + G.SEQ_STEP // 2, G.SEQ_NUM_Y), str(s + 1), 22, (186, 132, 100), "mm")
+    return im
+
+
+def _bar(h, y0, y1, hot):
+    w = G.SEQ_BAR_W
+    im = Image.new("RGBA", (w * SS, h * SS))
+    box = [4 * SS, y0 * SS, (w - 4) * SS, y1 * SS]
+    glow = Image.new("RGBA", im.size)
+    ImageDraw.Draw(glow).rounded_rectangle(box, radius=2 * SS, fill=LAVA + (150,))
+    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(2.4 * SS)))
+    col = tuple(int(a + (b - a) * hot) for a, b in zip((236, 92, 34), (255, 190, 96)))
+    ImageDraw.Draw(im).rounded_rectangle(box, radius=2 * SS, fill=col + (255,))
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def seq_pitch_strip(frames=25):
+    """A block that stands at the step's pitch: middle = the key itself."""
+    h = G.SEQ_PITCH[1]
+    return strip([_bar(h, y - 4, y + 4, 0.7) for y in (h - 7 - (h - 14) * i / (frames - 1.0) for i in range(frames))])
+
+
+def seq_strength_strip(frames=16):
+    h = G.SEQ_STR[1]
+    return strip([_bar(h, h - 5 - (h - 9) * i / (frames - 1.0), h - 3, i / (frames - 1.0)) for i in range(frames)])
+
+
+def seq_time_strip(frames=17):
+    """Grows up from the middle for a longer step, down for a shorter one."""
+    h, out = G.SEQ_TIME[1], []
+    for i in range(frames):
+        y = h / 2.0 - (h / 2.0 - 4) * (2.0 * i / (frames - 1.0) - 1.0)
+        out.append(_bar(h, min(y, h / 2.0) - 1.5, max(y, h / 2.0) + 1.5, i / (frames - 1.0)))
+    return strip(out)
+
+
+def step_lamp_strip(step, size):
+    """Nine frames for Seq Step (0 = none, 1..8): lit only while this step plays."""
+    w, h = size
+    frames = []
+    for f in range(9):
+        im = Image.new("RGBA", (w * SS, h * SS))
+        box = [3 * SS, 3 * SS, (w - 3) * SS, (h - 3) * SS]
+        if f == step:
+            glow = Image.new("RGBA", im.size)
+            ImageDraw.Draw(glow).rounded_rectangle([SS, SS, (w - 1) * SS, (h - 1) * SS], radius=4 * SS, fill=(255, 118, 36, 170))
+            im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(2.0 * SS)))
+            ImageDraw.Draw(im).rounded_rectangle(box, radius=3 * SS, fill=(255, 178, 92, 255))
+        else:
+            ImageDraw.Draw(im).rounded_rectangle(box, radius=3 * SS, fill=(38, 18, 14, 255), outline=(96, 52, 38, 230), width=SS)
+        frames.append(im.resize((w, h), Image.LANCZOS))
+    return strip(frames)
+
+
+def _draw_gate_icon(kind, d, W, H, colour):
+    """Play, Slide, Rest, Skip."""
+    lw, col = max(2, int(round(2.2 * SS))), colour + (255,)
+    if kind == "Play":
+        d.polygon([(W * 0.32, H * 0.24), (W * 0.74, H * 0.50), (W * 0.32, H * 0.76)], fill=col)
+    elif kind == "Slide":
+        d.line([(W * 0.16, H * 0.70), (W * 0.36, H * 0.70), (W * 0.64, H * 0.32), (W * 0.84, H * 0.32)], fill=col, width=lw, joint="curve")
+    elif kind == "Rest":
+        d.line([(W * 0.24, H * 0.50), (W * 0.76, H * 0.50)], fill=col, width=lw)
+    else:
+        for a, b in ((0.28, 0.72), (0.72, 0.28)):
+            d.line([(W * a, H * 0.28), (W * b, H * 0.72)], fill=col, width=lw)
 
 
 def mini_wave_strip():

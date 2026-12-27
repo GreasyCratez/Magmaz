@@ -208,6 +208,33 @@ public:
         for (int i = 0; i < kVoices; ++i) release(i);
     }
 
+    // ------------------------------------------------------------------- for the sequencer (magmaz_seq.h) ----
+    // While it plays, the step's strength scales every note that starts. Never set otherwise: all of this is idle then.
+    void setSequenced(bool on) { sequenced_ = on; }
+    void setStrength(float gain, float cutOct, float decMul) { stGain_ = gain; stCut_ = cutOct; stDec_ = decMul; }
+    bool rotationResets() const { return v_[p_rr_reset] >= 0.5f; }
+    void restartRotation() { next_ = 0; }
+    void liftAll()                                                             // the step's gate closes
+    {
+        nKeys_ = 0; graceLeft_ = -1.0f;
+        for (int i = 0; i < kVoices; ++i) if (vc_[i].gate) release(i);
+    }
+    // A sounding note moves to another pitch without a new attack: at the Glide rate, or in 60 ms with Glide off.
+    void slideNote(int from, int to, int ch)
+    {
+        for (int i = 0; i < nKeys_; ++i) if (keys_[i].note == from && keys_[i].ch == ch) keys_[i].note = to;
+        for (int i = 0; i < kVoices; ++i) {
+            Voice& o = vc_[i];
+            if (!o.gate || o.note != from || o.ch != ch || o.slid) continue;
+            o.note = to; o.target = (float)to; o.slid = true;
+            o.slideRate = std::fabs(o.target - o.pitch) * (1.0f / 0.06f);
+            strike(o, o.vel);
+            lastNote_ = (float)to;
+            if (lastMode_ < kStaccato) break;                                  // rotation: one voice a note
+        }
+    }
+    void slidesDone() { for (int i = 0; i < kVoices; ++i) vc_[i].slid = false; }
+
     // ---------------------------------------------------------------------------------------- audio ----
     void process(float* outL, float* outR, int n)
     {
@@ -226,6 +253,7 @@ private:
         // note
         int note = 60, ch = 0;
         bool gate = false, held = false, started = false;
+        int vel = 100; bool slid = false; float slideRate = 0.0f, stDec = 1.0f;   // the sequencer's
         float target = 60.0f, pitch = 60.0f, velGain = 1.0f, velCut = 0.0f, velTarget = 1.0f;
         // sound
         Osc osc; SubOsc sub; SoftClip od; Folder fold; Svf f1, f2, f3;
@@ -269,6 +297,15 @@ private:
 
     void release(int i) { vc_[i].gate = false; vc_[i].held = false; vc_[i].amp.gateOff(); vc_[i].mod.gateOff(); }
 
+    void strike(Voice& o, int vel)
+    {
+        const float vf = (float)vel * (1.0f / 127.0f);
+        o.velTarget = 1.0f - knob(p_vel_amp) * (1.0f - vf * vf);
+        o.velCut = knob(p_vel_cut) * (vf - 0.6f) * 6.0f;
+        o.stDec = 1.0f;
+        if (sequenced_) { o.velTarget *= stGain_; o.velCut += stCut_; o.stDec = stDec_; }
+    }
+
     void startNote(int i, int note, int vel, int ch, bool trigger)
     {
         Voice& o = vc_[i];
@@ -278,9 +315,8 @@ private:
         if (!o.started) { o.pitch = lastNote_ >= 0.0f ? lastNote_ : (float)note; o.started = true; }
         if (v_[p_glide] < 0.5f) o.pitch = (float)note;
         lastNote_ = (float)note;
-        const float vf = (float)vel * (1.0f / 127.0f);
-        o.velTarget = 1.0f - knob(p_vel_amp) * (1.0f - vf * vf);
-        o.velCut = knob(p_vel_cut) * (vf - 0.6f) * 6.0f;
+        o.vel = vel; o.slideRate = 0.0f;
+        strike(o, vel);
         o.hazeR = o.rng.bi();                                                  // a new detune with every key press
         o.gate = true; o.held = false;
         if (!trigger) return;
@@ -300,7 +336,7 @@ private:
 
     void rotateOn(int note, int vel, int ch)
     {
-        if (v_[p_rr_reset] >= 0.5f) {                                          // all keys up: start again at voice 1
+        if (v_[p_rr_reset] >= 0.5f && !sequenced_) {                          // all keys up: start again at voice 1
             bool any = false;
             for (int i = 0; i < kVoices; ++i) any = any || vc_[i].gate;
             if (!any) next_ = 0;
@@ -441,7 +477,11 @@ private:
         // glide: so long per octave, 10 % longer going down
         if (o.pitch != o.target) {
             const float spo = glideSecPerOct(v_[p_glide]);
-            if (spo <= 0.0f) o.pitch = o.target;
+            if (spo <= 0.0f && o.slideRate > 0.0f) {                            // a sequencer slide with Glide off
+                const float mv = o.slideRate * dt;
+                o.pitch = o.pitch < o.target ? std::min(o.target, o.pitch + mv) : std::max(o.target, o.pitch - mv);
+            }
+            else if (spo <= 0.0f) o.pitch = o.target;
             else if (o.pitch < o.target) o.pitch = std::min(o.target, o.pitch + 12.0f * dt / spo);
             else o.pitch = std::max(o.target, o.pitch - 12.0f * dt / (spo * 1.1f));
         }
@@ -450,8 +490,10 @@ private:
         float a, d, r;
         const bool aLoop = v_[p_ae_loop] >= 0.5f, mLoop = v_[p_me_loop] >= 0.5f;
         envTimes(o, p_ae_a, aLoop, knob(p_ae_track), character(i, cScree), knob(p_ae_s), a, d, r);
+        if (o.stDec != 1.0f && !aLoop) { d *= o.stDec; r *= o.stDec; }           // Str Decay: weaker steps are shorter
         const float amp = o.amp.tick(dt, a, d, knob(p_ae_s), r, aLoop);
         envTimes(o, p_me_a, mLoop, knob(p_me_track), 0.0f, knob(p_me_s), a, d, r);
+        if (o.stDec != 1.0f && !mLoop) { d *= o.stDec; r *= o.stDec; }
         const float env = o.mod.tick(dt, a, d, knob(p_me_s), r, mLoop);
 
         // LFO
@@ -763,7 +805,8 @@ private:
 
     float fs_ = 44100.0f, bpm_ = 120.0f, dcC_ = 0.001f, drvLp_ = 0.7f;
     double ppq_ = 0.0;
-    bool playing_ = false, pedal_ = false, snap_ = true;
+    bool playing_ = false, pedal_ = false, snap_ = true, sequenced_ = false;
+    float stGain_ = 1.0f, stCut_ = 0.0f, stDec_ = 1.0f;                        // the strength of the step that plays
     float v_[kParams];
     Voice vc_[kVoices];
     Key keys_[kMaxKeys];

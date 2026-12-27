@@ -1,6 +1,6 @@
 """panel_paint.py - the silkscreen print on Magmaz's volcanic basalt panel, drawn from code.
 
-    python tools/panel_paint.py          writes tools/chassis/print_<slug>.png (3 x screen pixels)
+    python tools/panel_paint.py [page ...]   writes tools/chassis/print_<slug>.png (3 x screen pixels)
 
 Warm volcanic-ash ivory ink on matte basalt obsidian: the Greasy.wtf mark and the MAGMAZ wordmark in the header,
 a thin rounded frame with a warm ivory header tab round every Q-Link column, calibrated scale marks round every
@@ -110,6 +110,8 @@ def paint(page, pmap):
             w = text(d, 62, y, a, 22, IVORY, "lm", 1.6)
             d.line([(62 + w + 9) * S, y * S, (62 + w + 23) * S, y * S], fill=LAVA, width=int(1.8 * S))
             text(d, 62 + w + 32, y, b, 22, SOFT, "lm", 1.2)
+    if page == "SEQ":
+        frame(d, G.SEQ_FRAME, "PATTERN")
     for par, cell in G.cells(page, pmap):
         p = G.parts(cell)
         choices = len(par["choices"]) if par["kind"] in ("choice", "bool") and len(par["choices"]) <= 9 else 0
@@ -132,6 +134,7 @@ def paint(page, pmap):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     pmap = G.param_map(G.load_params())
-    for page in G.PAGES:
+    pages = sys.argv[1:] or G.PAGES         # or only the pages named
+    for page in pages:
         paint(page, pmap)
-    print("print: %d pages" % len(G.PAGES))
+    print("print: %d pages" % len(pages))
